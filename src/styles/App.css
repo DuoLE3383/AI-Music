@@ -34,7 +34,7 @@
   z-index: 100;
 }
 
-.logo-section { display: flex; alignItems: center; gap: 20px; }
+.logo-section { display: flex; align-items: center; gap: 20px; }
 .logo { font-size: 16px; font-weight: 900; letter-spacing: 4px; color: #ffffff; }
 .logo span { color: var(--accent-primary); }
 
@@ -158,3 +158,18 @@
 button, select, input {
   transition: all 0.15s ease-in-out;
 }
+
+.view-tabs { display: flex; gap: 4px; }
+.view-tab {
+  padding: 6px 14px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.view-tab:hover { color: #ffffff; }
+.view-tab.active { background-color: var(--border-color); color: #ffffff; }
+.view-tab:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
