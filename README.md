@@ -41,31 +41,20 @@ Windows one.
    Files ending in `.safetensors` do not work; get the GGUF ones from
    [Serveurperso/ACE-Step-1.5-GGUF](https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF).
 
-2. Get the source, at the version Song Maker was written for:
+2. Build and start the engine. The first run downloads the acestep.cpp source at a fixed version and compiles it; later
+   runs just start it. It uses an NVIDIA card if the CUDA toolkit is installed, otherwise the processor (slow). The source
+   is other people's code: read it first if you have doubts.
 
    ```bash
-   git clone https://github.com/ServeurpersoCom/acestep.cpp ~/acestep.cpp && cd ~/acestep.cpp && git checkout dea01b490beb0a58dfd6d4b8d37bfb8392236176 && git submodule update --init
+   ./start-ace.sh /mnt/f/Models/ACE-Step-1.5
    ```
 
-3. Build it. This is other people's code: read it first if you have doubts. It needs `cmake` and a C++ compiler, and the
-   CUDA toolkit for an NVIDIA card (the script expects it in `/usr/local/cuda`):
+   Leave that window open.
 
-   ```bash
-   ./buildcuda.sh
-   ```
+3. Open Song Maker. The "ACE-Step is not running" message goes away by itself within a few seconds.
 
-   Without an NVIDIA card use `./buildvulkan.sh` or, much slower, `./buildcpu.sh`.
-
-4. Start it, and leave it running:
-
-   ```bash
-   ~/acestep.cpp/build/ace-server --host 127.0.0.1 --port 8085 --models /mnt/f/Models/ACE-Step-1.5
-   ```
-
-5. Open Song Maker. The "ACE-Step is not running" message goes away by itself within a few seconds.
-
-Do not use its own `server.sh` or `server.cmd` as they are: they listen on every network interface. If the engine is at another address,
-set `ACE_STEP_URL` before starting the backend.
+For an AMD or Intel card, build acestep.cpp yourself (`buildvulkan.sh`) and start `ace-server` with `--host 127.0.0.1`: its
+own `server.sh` and `server.cmd` listen on every network interface. If the engine is at another address, set `ACE_STEP_URL` before starting the backend.
 
 To try the page without the model, `python backend/tests/fake_ace.py` answers in its place with test tones.
 
