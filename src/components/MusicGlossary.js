@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as mm from '@magenta/music';
 
+import { MIDI_TEMPLATES } from '../templates';
 import './MusicGlossary.css';
 const PIXELS_PER_STEP = 30;
 
@@ -26,6 +27,13 @@ const MusicFunctions = ({
   }, [sequence]);
 
   const modules = [
+    {
+      id: 'templates',
+      title: "Templates",
+      subsections: [
+        { label: "Sets tempo, key, chords and bass, then the model writes the melody", items: Object.keys(MIDI_TEMPLATES), category: "Templates" }
+      ]
+    },
     {
       id: 'personality',
       title: "AI Personality",
@@ -54,6 +62,7 @@ const MusicFunctions = ({
     const val = item.toLowerCase();
     const styleVal = val.replace('-', '');
     
+    if (category === "Templates") return activeValues.template === item;
     if (category === "Style Presets") return activeValues.style === styleVal;
     if (category === "AI Complexity") return activeValues.complexity === val;
     if (category === "Instruments") return activeValues.instrumentName === val;
@@ -79,7 +88,7 @@ const MusicFunctions = ({
           <div className="music-glossary-module-content">
             <div className="music-glossary-sub-section">
               <div className="music-glossary-sub-label">Base MIDI File</div>
-              <input type="file" onChange={(e) => setFile(e.target.files[0])} className="music-glossary-file-input" />
+              <input type="file" accept=".mid,.midi" aria-label="Base MIDI file" onChange={(e) => setFile(e.target.files[0])} className="music-glossary-file-input" />
             </div>
 
             <div style={{ display: 'flex', gap: '12px' }}>
@@ -165,6 +174,7 @@ const MusicFunctions = ({
                     {sub.items.map((item) => (
                       <button
                         key={item}
+                        disabled={mod.id === 'templates' && loading}
                         className={`music-glossary-chip ${isItemActive(item, sub.label, sub.category) ? 'active' : ''}`}
                         onClick={() => onSelect && onSelect(item, sub.category)}
                       >

@@ -1,7 +1,8 @@
 import React from 'react';
 import PianoEditor from './editor/PianoEditor';
+import Keyboard from './editor/Keyboard';
 
-const Workspace = ({ remixSequence, ...editorProps }) => {
+const Workspace = ({ remixSequence, keyboard, ...editorProps }) => {
   return (
     <main className="workspace">
       {remixSequence ? (
@@ -20,6 +21,7 @@ const Workspace = ({ remixSequence, ...editorProps }) => {
           </p>
         </div>
       )}
+      <Keyboard {...keyboard} />
     </main>
   );
 };

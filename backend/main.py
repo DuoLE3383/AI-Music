@@ -10,6 +10,7 @@ from database import engine, Base, get_db
 from models import MusicCheckpoint
 from music_engine import MusicEngine, GenerateRequest
 from audio_tools import router as audio_router
+from songs import router as songs_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -29,6 +30,7 @@ app.add_middleware(
 )
 
 app.include_router(audio_router)
+app.include_router(songs_router)
 
 @app.post("/api/generate")
 async def generate_music(req: GenerateRequest, db: Session = Depends(get_db)):
@@ -82,12 +84,15 @@ async def remix_music(
     bpm: int = Query(120),
     db: Session = Depends(get_db)
 ):
+    content = await file.read()
+    if not content.startswith(b"MThd"):
+        raise HTTPException(status_code=400, detail="That is not a MIDI file (.mid). "
+                                                    "To remix audio such as MP3 or WAV, use Song Maker.")
     try:
-        content = await file.read()
         midi_bytes = MusicEngine.remix(content, instrument, bpm, db)
         return Response(content=midi_bytes, media_type="audio/midi")
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e) or "The MIDI file cannot be read")
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

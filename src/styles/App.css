@@ -122,8 +122,6 @@
   border: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 600px;
   box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
 }
 
@@ -173,3 +171,8 @@ button, select, input {
 .view-tab:hover { color: #ffffff; }
 .view-tab.active { background-color: var(--border-color); color: #ffffff; }
 .view-tab:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .app-header { height: auto; min-height: 64px; box-sizing: border-box; padding: 8px 16px; }
+  .logo-section { flex-wrap: wrap; gap: 8px 16px; }
+}

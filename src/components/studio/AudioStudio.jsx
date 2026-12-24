@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { audioTrackUrl, createAudioJob, deleteAudioJob, getAudioJob } from '../../services/api';
+import useJob from '../../hooks/useJob';
+import { audioJobs } from '../../services/api';
 import './AudioStudio.css';
 
 const TOOLS = [
@@ -8,67 +9,29 @@ const TOOLS = [
   { id: 'lock', name: 'Voice Lock', hint: 'Keep or mute one speaker, using a short sample of their voice.' },
 ];
 const TRACKS = { vocals: 'Vocals', backing: 'Backing track', voice: 'Voice' };
-const POLL_MS = 1000;
-const MAX_MISSES = 5; // polls in a row without an answer before giving up
 
-const messageOf = (e) => {
-  const detail = e.response?.data?.detail;
-  if (typeof detail === 'string') return detail;
-  return e.response ? `The server answered with an error (${e.response.status}).`
-    : 'The server cannot be reached. Is the backend running on port 8000?';
-};
-
-const AudioStudio = ({ hidden }) => {
+const AudioStudio = ({ hidden, incoming }) => {
   const [tool, setTool] = useState('separate');
   const [quality, setQuality] = useState('base');
   const [mode, setMode] = useState('keep');
   const [file, setFile] = useState(null);
   const [reference, setReference] = useState(null);
-  const [uploading, setUploading] = useState(false);
-  const [job, setJob] = useState(null);
-  const [error, setError] = useState('');
-  const uploadRef = useRef(null);
+  const { job, error, uploading, busy, start, cancel } = useJob(audioJobs);
   const resultsRef = useRef(null);
 
-  const active = job?.status === 'queued' || job?.status === 'running';
-  const busy = uploading || active;
-  const jobId = job?.id;
-
+  // A song sent over from Song Maker, ready to be split
   useEffect(() => {
-    if (!active) return undefined;
-    let stopped = false;
-    let misses = 0;
-    let timer;
-    const poll = async () => {
-      try {
-        const { data } = await getAudioJob(jobId);
-        if (stopped) return;
-        misses = 0;
-        setJob(data);
-        if (data.status === 'failed') setError(`Processing failed: ${data.error}`);
-      } catch (e) {
-        if (stopped) return;
-        misses += 1;
-        if (e.response || misses >= MAX_MISSES) {
-          setError(messageOf(e));
-          setJob(null);
-          return;
-        }
-      }
-      timer = setTimeout(poll, POLL_MS);
-    };
-    timer = setTimeout(poll, POLL_MS);
-    return () => { stopped = true; clearTimeout(timer); };
-  }, [active, jobId]);
-
-  useEffect(() => () => uploadRef.current?.abort(), []);
+    if (!incoming) return;
+    setTool('separate');
+    setFile(incoming);
+  }, [incoming]);
 
   // Do not leave a track playing in a view that can no longer be seen
   useEffect(() => {
     if (hidden) resultsRef.current?.querySelectorAll('audio').forEach((a) => a.pause());
   }, [hidden]);
 
-  const run = async (event) => {
+  const run = (event) => {
     event.preventDefault();
     const body = new FormData();
     body.append('file', file);
@@ -78,31 +41,7 @@ const AudioStudio = ({ hidden }) => {
       body.append('mode', mode);
       body.append('reference', reference);
     }
-    setError('');
-    setJob(null);
-    setUploading(true);
-    uploadRef.current = new AbortController();
-    try {
-      const { data } = await createAudioJob(body, undefined, uploadRef.current.signal);
-      setJob(data);
-    } catch (e) {
-      if (e.code !== 'ERR_CANCELED') setError(messageOf(e));
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const cancel = async () => {
-    if (uploading) {
-      uploadRef.current?.abort();
-      return;
-    }
-    setJob(null);
-    try {
-      await deleteAudioJob(jobId);
-    } catch (e) {
-      if (e.response?.status !== 404) setError(messageOf(e));
-    }
+    start(body);
   };
 
   const ready = file && (tool !== 'lock' || reference);
@@ -129,7 +68,7 @@ const AudioStudio = ({ hidden }) => {
           Audio file
           <input type="file" accept=".wav,.flac,.mp3,.ogg" disabled={busy}
             onChange={(e) => setFile(e.target.files[0] || null)} />
-          <small>WAV, FLAC, MP3 or OGG, up to 15 minutes.</small>
+          <small>{file && file === incoming ? `Using ${file.name}. ` : ''}WAV, FLAC, MP3 or OGG, up to 15 minutes.</small>
         </label>
 
         {tool === 'lock' ? (
@@ -183,9 +122,9 @@ const AudioStudio = ({ hidden }) => {
               <article key={track} className="studio-track">
                 <header>
                   <h3>{TRACKS[track] || track}</h3>
-                  <a href={audioTrackUrl(job.id, track)} download>Download WAV</a>
+                  <a href={audioJobs.trackUrl(job.id, track)} download>Download WAV</a>
                 </header>
-                <audio controls preload="metadata" src={audioTrackUrl(job.id, track)}
+                <audio controls preload="metadata" src={audioJobs.trackUrl(job.id, track)}
                   aria-label={TRACKS[track] || track} />
               </article>
             ))}

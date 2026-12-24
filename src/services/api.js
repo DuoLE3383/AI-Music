@@ -19,13 +19,15 @@ export const remixMusic = (formData, params, onProgress, signal) =>
     onUploadProgress: onProgress,
   });
 
-// Audio Studio (HarmoChrono): jobs run in the background on the server
-export const createAudioJob = (formData, onProgress, signal) =>
-  API.post("/audio/jobs", formData, { signal, onUploadProgress: onProgress });
+// Audio Studio and Song Maker: jobs run in the background on the server
+const jobsApi = (path) => ({
+  create: (formData, signal) => API.post(`${path}/jobs`, formData, { signal }),
+  get: (id) => API.get(`${path}/jobs/${id}`),
+  remove: (id) => API.delete(`${path}/jobs/${id}`),
+  trackUrl: (id, track) => `${API.defaults.baseURL}${path}/jobs/${id}/${track}.wav`,
+});
 
-export const getAudioJob = (id) => API.get(`/audio/jobs/${id}`);
+export const audioJobs = jobsApi("/audio"); // HarmoChrono
+export const songJobs = jobsApi("/songs"); // ACE-Step
 
-export const deleteAudioJob = (id) => API.delete(`/audio/jobs/${id}`);
-
-export const audioTrackUrl = (id, track) =>
-  `${API.defaults.baseURL}/audio/jobs/${id}/${track}.wav`;
+export const getSongEngine = () => API.get("/songs/engine");
