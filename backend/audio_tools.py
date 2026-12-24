@@ -29,6 +29,7 @@ MODELS = {
 MAX_BYTES = 200 * 1024 * 1024
 MAX_MINUTES = 15
 KEEP_JOBS = 10      # older finished jobs and their files are removed
+MAX_ACTIVE = 5      # waiting or running, so uploads cannot fill the disk
 ACTIVE = ("queued", "running")
 
 
@@ -69,6 +70,8 @@ class AudioStudio:
 
     def submit(self, job: Job) -> None:
         with self._lock:
+            if sum(j.status in ACTIVE for j in self._jobs.values()) >= MAX_ACTIVE:
+                raise HTTPException(status_code=429, detail="Too many files are waiting. Try again when one is done.")
             self._jobs[job.id] = job
             finished = [j for j in self._jobs.values() if j.status not in ACTIVE]
             stale = finished[:max(0, len(self._jobs) - KEEP_JOBS)]
@@ -89,9 +92,9 @@ class AudioStudio:
         job = self.get(job_id)
         with self._lock:
             job.cancelled = True
-            active = job.status in ACTIVE
+            running = job.status == "running"
             self._jobs.pop(job_id, None)
-        if not active:      # an active job's files are removed by the worker, which may be writing them
+        if not running:     # a running job's files are removed by the worker, which may be writing them
             shutil.rmtree(job.folder, ignore_errors=True)
 
     def _model(self, job: Job):
@@ -102,9 +105,10 @@ class AudioStudio:
 
     def _run(self, job: Job) -> None:
         try:
-            if job.cancelled:
-                raise Cancelled
-            job.status = "running"
+            with self._lock:
+                if job.cancelled:
+                    raise Cancelled
+                job.status = "running"
             model = self._model(job)
             outputs = self._process(job, model)
             with self._lock:

@@ -159,6 +159,22 @@ def test_cancel_stops_a_running_job_and_removes_its_files(client, model, tmp_pat
     assert len(list(tmp_path.glob("ai-music-*"))) == 1
 
 
+def test_waiting_uploads_are_limited_and_cancelling_one_frees_its_place(client, model, tmp_path, monkeypatch):
+    monkeypatch.setattr(audio_tools, "MAX_ACTIVE", 2)
+    model.gate.clear()
+    first = post(client).json()["id"]
+    assert model.started.wait(5)
+    waiting = post(client).json()["id"]
+    assert post(client).status_code == 429
+    assert len(list(tmp_path.glob("ai-music-*"))) == 2
+    client.delete(f"/api/audio/jobs/{waiting}")
+    assert len(list(tmp_path.glob("ai-music-*"))) == 1      # gone at once, not when its turn comes
+    last = post(client)
+    assert last.status_code == 202
+    model.gate.set()
+    assert wait(client, first)["status"] == wait(client, last.json()["id"])["status"] == "done"
+
+
 def test_a_failure_is_reported_and_the_next_job_still_runs(client, model, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(FakeModel, "process_file", lambda *a: (_ for _ in ()).throw(RuntimeError("no model")))
