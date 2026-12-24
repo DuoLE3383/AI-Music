@@ -114,6 +114,12 @@ def test_the_models_own_step_is_put_back(client, model):
     assert "_step" not in vars(model)
 
 
+def test_the_weights_are_pinned():
+    class Model:
+        from_pretrained = staticmethod(lambda preset, revision=None: (preset, revision))
+    assert audio_tools.AudioStudio()._load(Model, "sep_base_48k") == ("sep_base_48k", audio_tools.WEIGHTS)
+
+
 def test_clean_gives_one_track(client):
     job = wait(client, post(client, {"tool": "clean", "quality": "pro"}).json()["id"])
     assert (job["status"], job["tracks"]) == ("done", ["voice"])

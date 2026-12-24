@@ -26,6 +26,8 @@ MODELS = {
     "clean": {"base": (VoiceIsolator, "se_base_48k"), "pro": (VoiceIsolator, "se_pro_48k")},
     "lock": {"base": (VoiceLock, "tse_16k")},
 }
+# the exact model files this app was tested with: a later change on Hugging Face is not picked up by itself
+WEIGHTS = "7e4eb9ac9a3d1306b8dbe00a8eda789929dd2e9b"
 MAX_BYTES = 200 * 1024 * 1024
 MAX_MINUTES = 15
 KEEP_JOBS = 10      # older finished jobs and their files are removed
@@ -61,7 +63,7 @@ class Job:
 class AudioStudio:
     """Runs one job at a time: a model holds the state of a single stream and uses several cores."""
 
-    def __init__(self, load=lambda cls, preset: cls.from_pretrained(preset)):
+    def __init__(self, load=lambda cls, preset: cls.from_pretrained(preset, revision=WEIGHTS)):
         self._load = load
         self._models = {}
         self._jobs = {}
