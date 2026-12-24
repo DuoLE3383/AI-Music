@@ -53,8 +53,26 @@ Windows one.
 
 3. Open Song Maker. The "ACE-Step is not running" message goes away by itself within a few seconds.
 
-For an AMD or Intel card, build acestep.cpp yourself (`buildvulkan.sh`) and start `ace-server` with `--host 127.0.0.1`: its
-own `server.sh` and `server.cmd` listen on every network interface. If the engine is at another address, set `ACE_STEP_URL` before starting the backend.
+#### AMD or Intel card
+
+WSL supports these cards poorly, so run the engine on Windows, through Vulkan. From WSL, in this folder:
+
+```bash
+powershell.exe -ExecutionPolicy Bypass -File "$(wslpath -w start-ace.ps1)" -Models 'F:\Models\ACE-Step-1.5'
+```
+
+When a tool is missing it prints the command that installs it. The engine then listens on Windows' own `127.0.0.1`. A
+backend in WSL reaches that only with mirrored networking (Windows 11 22H2 or later); `wslinfo --networking-mode` says
+which one is in use. To switch, put this in `C:\Users\<you>\.wslconfig` and run `wsl --shutdown`, which **stops
+everything running in WSL**:
+
+```ini
+[wsl2]
+networkingMode=mirrored
+```
+
+Do not start acestep.cpp with its own `server.sh` or `server.cmd`: they listen on every network interface.
+If the engine is at another address, set `ACE_STEP_URL` before starting the backend.
 
 To try the page without the model, `python backend/tests/fake_ace.py` answers in its place with test tones.
 
