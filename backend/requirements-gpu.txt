@@ -1,0 +1,13 @@
+# Optional, Windows only: Audio Studio on a DirectX 12 card (AMD, Intel or NVIDIA), about 3 times
+# faster than the CPU on an RX 580. Voice Clean (base) and Voice Lock stay on the CPU.
+#
+# onnxruntime and onnxruntime-directml are the same module, so only one can be installed. Stop the
+# backend, then, from backend/ with its environment active:
+#   pip uninstall -y onnxruntime
+#   pip install -r requirements-gpu.txt
+# and start the backend with AUDIO_STUDIO_GPU=1. Any error on the card falls back to the CPU.
+#
+# Back to the CPU only: pip uninstall -y onnxruntime-directml, pip install -r requirements.txt
+# (installing requirements.txt also puts the CPU version back over this one).
+onnxruntime-directml>=1.24.4
+onnx>=1.24.0

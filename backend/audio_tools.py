@@ -16,6 +16,7 @@ import soundfile as sf
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
+import audio_gpu
 from harmochrono import MusicSeparator, VoiceIsolator, VoiceLock
 
 log = logging.getLogger(__name__)
@@ -105,14 +106,29 @@ class AudioStudio:
             self._models[preset] = self._load(cls, preset)
         return self._models[preset]
 
+    def _on_card(self, job: Job) -> dict | None:
+        """The outputs from the graphics card, or None if this job should run on the CPU."""
+        # Song Maker's jobs come through here too, and have no model of ours
+        cls, preset = MODELS.get(job.tool, {}).get(job.quality, (None, None))
+        if not audio_gpu.wanted(preset):
+            return None
+        try:
+            # not kept between jobs: the card's memory is also needed to make songs
+            return self._process(job, self._load(audio_gpu.on_card(cls), preset))
+        except Cancelled:
+            raise
+        except Exception:
+            log.warning("The graphics card could not run Audio Studio job %s: using the CPU", job.id, exc_info=True)
+            job.progress = 0.0
+            return None
+
     def _run(self, job: Job) -> None:
         try:
             with self._lock:
                 if job.cancelled:
                     raise Cancelled
                 job.status = "running"
-            model = self._model(job)
-            outputs = self._process(job, model)
+            outputs = self._on_card(job) or self._process(job, self._model(job))
             with self._lock:
                 if job.cancelled:
                     raise Cancelled

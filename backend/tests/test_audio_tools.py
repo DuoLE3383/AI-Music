@@ -1,5 +1,6 @@
 """Run from backend/: python -m pytest tests          (no download, no real model)
                       REAL_MODELS=1 python -m pytest tests   (also runs HarmoChrono's real models)
+                      REAL_GPU=1 python -m pytest tests      (real models, graphics card against CPU)
 """
 import io
 import os
@@ -15,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import audio_gpu  # noqa: E402
 import audio_tools  # noqa: E402
 
 RATE = 44100
@@ -75,6 +77,7 @@ def model():
 
 @pytest.fixture
 def client(monkeypatch, model, tmp_path):
+    monkeypatch.delenv("AUDIO_STUDIO_GPU", raising=False)
     monkeypatch.setattr(audio_tools, "studio", audio_tools.AudioStudio(load=lambda cls, preset: model))
     monkeypatch.setattr(audio_tools.tempfile, "tempdir", str(tmp_path))
     app = FastAPI()
@@ -198,6 +201,69 @@ def test_only_the_newest_jobs_are_kept(client, tmp_path, monkeypatch):
     assert client.get(f"/api/audio/jobs/{ids[0]}").status_code == 404
     assert client.get(f"/api/audio/jobs/{ids[-1]}").status_code == 200
     assert len(list(tmp_path.glob("ai-music-*"))) == 2
+
+
+def loads(monkeypatch, on_card):
+    """Record which classes are loaded; the graphics card's classes give `on_card`, or raise it."""
+    seen = []
+
+    def load(cls, preset):
+        seen.append(cls.__name__)
+        if not issubclass(cls, audio_gpu._OnCard):
+            return FakeModel()
+        if isinstance(on_card, Exception):
+            raise on_card
+        return on_card
+    monkeypatch.setattr(audio_tools, "studio", audio_tools.AudioStudio(load=load))
+    return seen
+
+
+def test_the_card_is_used_only_when_asked_for_and_only_for_tested_models(client, monkeypatch):
+    seen = loads(monkeypatch, FakeModel())
+    wait(client, post(client).json()["id"])
+    monkeypatch.setenv("AUDIO_STUDIO_GPU", "1")
+    wait(client, post(client).json()["id"])
+    wait(client, post(client, {"tool": "clean"}).json()["id"])
+    assert seen == ["MusicSeparator", "GpuMusicSeparator", "VoiceIsolator"]
+
+
+@pytest.mark.parametrize("while_running", [False, True])
+def test_an_error_on_the_card_falls_back_to_the_cpu(client, monkeypatch, while_running):
+    class Broken(FakeModel):
+        def _step(self, samples):
+            raise RuntimeError("device removed")
+    seen = loads(monkeypatch, Broken() if while_running else RuntimeError("DirectML is not available"))
+    monkeypatch.setenv("AUDIO_STUDIO_GPU", "1")
+    job = wait(client, post(client).json()["id"])
+    assert (job["status"], job["tracks"]) == ("done", ["vocals", "backing"])
+    assert seen == ["GpuMusicSeparator", "MusicSeparator"]
+
+
+def test_cancelling_on_the_card_does_not_start_over_on_the_cpu(client, model, monkeypatch, tmp_path):
+    seen = loads(monkeypatch, model)
+    monkeypatch.setenv("AUDIO_STUDIO_GPU", "1")
+    model.gate.clear()
+    job_id = post(client).json()["id"]
+    assert model.started.wait(5)
+    client.delete(f"/api/audio/jobs/{job_id}")
+    model.gate.set()
+    audio_tools.studio._pool.shutdown(wait=True)
+    assert seen == ["GpuMusicSeparator"]
+    assert not list(tmp_path.glob("ai-music-*"))
+
+
+@pytest.mark.skipif(not os.getenv("REAL_GPU"), reason="needs requirements-gpu.txt and the real models")
+@pytest.mark.parametrize("tool,quality", [("separate", "base"), ("separate", "pro"), ("clean", "pro")])
+def test_the_card_gives_the_cpus_sound(tool, quality):
+    cls, preset = audio_tools.MODELS[tool][quality]
+    t = np.arange(48000) / 48000
+    noise = np.random.default_rng(0).standard_normal(len(t))
+    x = (0.2 * np.sin(2 * np.pi * 220 * t) * (np.sin(2 * np.pi * 3 * t) > 0) + 0.02 * noise).astype(np.float32)
+    card, cpu = (np.stack(c.from_pretrained(preset, revision=audio_tools.WEIGHTS).process_array(x))
+                 for c in (audio_gpu.on_card(cls), cls))
+    # the CPU's int8 file rounds, the card's floats do not
+    assert np.abs(card - cpu).max() < 0.02
+    assert np.corrcoef(card.ravel(), cpu.ravel())[0, 1] > 0.99
 
 
 @pytest.mark.skipif(not os.getenv("REAL_MODELS"), reason="downloads the real models")
