@@ -31,3 +31,5 @@ export const audioJobs = jobsApi("/audio"); // HarmoChrono
 export const songJobs = jobsApi("/songs"); // ACE-Step
 
 export const getSongEngine = () => API.get("/songs/engine");
+export const startSongEngine = () => API.put("/songs/engine");
+export const stopSongEngine = () => API.delete("/songs/engine");

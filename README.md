@@ -26,53 +26,35 @@ Audio Studio downloads each model from Hugging Face the first time it is used. T
 
 ### Song Maker's engine
 
-Song Maker needs `ace-server` from [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp), running on the same
-computer as the backend. If the backend runs in WSL, do these steps in WSL too: there, `127.0.0.1` is usually not the
-Windows one.
+Song Maker needs `ace-server` from [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) on the same computer as
+the backend, and its GGUF model files from
+[Serveurperso/ACE-Step-1.5-GGUF](https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF): a DiT
+(`acestep-v15-turbo-….gguf`), a text encoder (`Qwen3-Embedding-0.6B-….gguf`) and `vae-BF16.gguf`. A language model
+(`acestep-5Hz-lm-….gguf`) is optional: it writes lyrics and analyses songs. `.safetensors` files do not work.
 
-1. Look at the model folder. For example, in WSL, `F:\Models\ACE-Step-1.5` is `/mnt/f/Models/ACE-Step-1.5`.
+**On Windows** (AMD, Intel or NVIDIA card, through Vulkan) press **Start ACE-Step** in Song Maker. It listens on
+`127.0.0.1:3941` only, and ends when you press **Stop ACE-Step**, after 15 idle minutes, or when the backend ends. It
+never starts with Windows. The button runs `F:\acestep.cpp\build-vulkan\Release\ace-server.exe` with the models in
+`F:\Models\ACE-Step-1.5`; for other places set `ACE_STEP_PROGRAM` and `ACE_STEP_MODELS` before starting the backend.
 
-   ```bash
-   ls -lh /mnt/f/Models/ACE-Step-1.5
-   ```
+To build it, or to run it in a window of its own instead:
 
-   It must hold GGUF files: a DiT (`acestep-v15-turbo-….gguf`), a text encoder (`Qwen3-Embedding-0.6B-….gguf`) and
-   `vae-BF16.gguf`. A language model (`acestep-5Hz-lm-….gguf`) is optional: it writes lyrics and analyses songs.
-   Files ending in `.safetensors` do not work; get the GGUF ones from
-   [Serveurperso/ACE-Step-1.5-GGUF](https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF).
-
-2. Build and start the engine. The first run downloads the acestep.cpp source at a fixed version and compiles it; later
-   runs just start it. It uses an NVIDIA card if the CUDA toolkit is installed, otherwise the processor (slow). The source
-   is other people's code: read it first if you have doubts.
-
-   ```bash
-   ./start-ace.sh /mnt/f/Models/ACE-Step-1.5
-   ```
-
-   Leave that window open.
-
-3. Open Song Maker. The "ACE-Step is not running" message goes away by itself within a few seconds.
-
-#### AMD or Intel card
-
-WSL supports these cards poorly, so run the engine on Windows, through Vulkan. From WSL, in this folder:
-
-```bash
-powershell.exe -ExecutionPolicy Bypass -File "$(wslpath -w start-ace.ps1)" -Models 'F:\Models\ACE-Step-1.5'
+```powershell
+powershell -ExecutionPolicy Bypass -File start-ace.ps1
 ```
 
-When a tool is missing it prints the command that installs it. The engine then listens on Windows' own `127.0.0.1`. A
-backend in WSL reaches that only with mirrored networking (Windows 11 22H2 or later); `wslinfo --networking-mode` says
-which one is in use. To switch, put this in `C:\Users\<you>\.wslconfig` and run `wsl --shutdown`, which **stops
-everything running in WSL**:
-
-```ini
-[wsl2]
-networkingMode=mirrored
-```
+The first run downloads the acestep.cpp source at a fixed version and compiles it with at most 24 threads; later runs
+just start it. The source is other people's code: read it first if you have doubts. When a tool is missing the script
+prints the command that installs it. Other folders go in `-Models` and `-Source`.
 
 Do not start acestep.cpp with its own `server.sh` or `server.cmd`: they listen on every network interface.
-If the engine is at another address, set `ACE_STEP_URL` before starting the backend.
+
+#### Linux, or a backend in WSL
+
+`./start-ace.sh /path/to/models` does the same there; leave its window open. It uses the processor, which is slow, unless
+the computer has an NVIDIA card with its toolkit. A backend in WSL reaches an engine on Windows only with mirrored
+networking (`networkingMode=mirrored` in `.wslconfig`). If the engine is at another address, set `ACE_STEP_URL` before
+starting the backend.
 
 To try the page without the model, `python backend/tests/fake_ace.py` answers in its place with test tones.
 

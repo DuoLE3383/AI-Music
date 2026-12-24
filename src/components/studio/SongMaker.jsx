@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import useJob, { messageOf } from '../../hooks/useJob';
-import { getSongEngine, songJobs } from '../../services/api';
+import { getSongEngine, songJobs, startSongEngine, stopSongEngine } from '../../services/api';
 import { LYRIC_TEMPLATES, SONG_TEMPLATES } from '../../templates';
 import './AudioStudio.css';
 
@@ -45,15 +45,16 @@ const SongMaker = ({ hidden, onSplit }) => {
   const [file, setFile] = useState(null);
   const [picked, setPicked] = useState(false); // the source is one of our own results
   const [engine, setEngine] = useState(null);
+  const [switching, setSwitching] = useState(''); // 'start' | 'stop' while waiting for the engine
   const { job, error, setError, uploading, busy, start: send, cancel } = useJob(songJobs);
   const resultsRef = useRef(null);
   const inputRef = useRef(null);
 
   const usable = engine?.online && engine.ready;
 
-  // Look for the engine while this view is open, so the page follows when it is started
+  // Look for the engine while this view is open, so the page follows when it starts or stops
   useEffect(() => {
-    if (hidden || usable) return undefined;
+    if (hidden || switching) return undefined;
     let stopped = false;
     let timer;
     const look = async () => {
@@ -65,7 +66,16 @@ const SongMaker = ({ hidden, onSplit }) => {
     };
     look();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [hidden, usable]);
+  }, [hidden, switching]);
+
+  const turn = async (action) => {
+    setError('');
+    setSwitching(action);
+    try {
+      setEngine((await (action === 'start' ? startSongEngine() : stopSongEngine())).data);
+    } catch (e) { setError(messageOf(e)); }
+    setSwitching('');
+  };
 
   useEffect(() => {
     if (hidden) resultsRef.current?.querySelectorAll('audio').forEach((a) => a.pause());
@@ -227,16 +237,31 @@ const SongMaker = ({ hidden, onSplit }) => {
         <button className="studio-run" type="submit" disabled={!ready || busy}>
           {busy ? 'Working…' : TASKS.find((t) => t.id === task).name}
         </button>
-        <p className="studio-license">Runs on your own computer with ACE-Step 1.5.</p>
+        <p className="studio-license">Runs on your own computer with ACE-Step 1.5.{engine?.owned ? ' It stops by itself after 15 idle minutes.' : ''}</p>
+        {engine?.owned && (
+          <div className="studio-next">
+            <button type="button" disabled={busy || Boolean(switching)} onClick={() => turn('stop')}>
+              {switching === 'stop' ? 'Stopping…' : 'Stop ACE-Step'}
+            </button>
+          </div>
+        )}
       </form>
 
       <section className="studio-results" ref={resultsRef} aria-live="polite">
         {engine && !usable && (
-          <p className="studio-error" role="status">
+          <div className="studio-error" role="status">
             {engine.unreachable || (engine.online
               ? 'ACE-Step is running but a model file is missing. It needs a DiT, a text encoder and a VAE.'
-              : 'ACE-Step is not running. Start ace-server and this page connects by itself (see the README).')}
-          </p>
+              : `ACE-Step is not running. ${engine.startable ? 'Start it to make songs.'
+                : 'Start ace-server and this page connects by itself (see the README).'}`)}
+            {!engine.online && engine.startable && (
+              <div className="studio-next">
+                <button type="button" disabled={Boolean(switching)} onClick={() => turn('start')}>
+                  {switching === 'start' ? 'Starting…' : 'Start ACE-Step'}
+                </button>
+              </div>
+            )}
+          </div>
         )}
         {usable && task === 'analyse' && !engine.writer && (
           <p className="studio-error" role="status">Analysing needs ACE-Step’s language model (acestep-5Hz-lm).</p>

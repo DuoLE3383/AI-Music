@@ -14,18 +14,20 @@ from pathlib import Path
 
 import httpx
 import soundfile as sf
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from audio_tools import AudioStudio, Cancelled, Job, _save, _seconds
+from ace_program import LOG, AceProgram, StartError
+from audio_tools import ACTIVE, AudioStudio, Cancelled, Job, _save, _seconds
 
 log = logging.getLogger(__name__)
 
 ENGINE_URL = os.environ.get("ACE_STEP_URL", "http://127.0.0.1:3941").rstrip("/")
 MAX_SECONDS = 600       # the model's own limit
 INSTRUMENTAL = "[Instrumental]"
-OFFLINE = "ACE-Step is not running. Start ace-server, then try again (see the README)."
+OFFLINE = "ACE-Step is not running. Start it in Song Maker, then try again."
+LOCAL = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"    # pages allowed to use this API
 POLL_SECONDS = 1.0
 MAX_MISSES = 10         # polls in a row without an answer before giving up
 
@@ -64,6 +66,7 @@ class Engine:
     """The few calls of ace-server this app needs. Its work endpoints return a job id to poll."""
 
     def __init__(self, url=ENGINE_URL, transport=None):
+        self.url = url
         # trust_env off: a system proxy must not get requests meant for this computer
         self._http = httpx.Client(base_url=url, timeout=httpx.Timeout(300, connect=3),
                                   trust_env=False, transport=transport)
@@ -104,7 +107,7 @@ class Engine:
                     raise EngineError(f"ACE-Step lost the result: {self._reason(result)}")
                 return result
             if status != "running":
-                raise EngineError("ACE-Step could not finish. The ace-server window shows why; "
+                raise EngineError(f"ACE-Step could not finish. The ace-server window or {LOG} shows why; "
                                   "a common cause is too little graphics memory.")
             time.sleep(POLL_SECONDS)
 
@@ -156,6 +159,10 @@ class SongMaker(AudioStudio):
     def __init__(self, engine: Engine | None = None):
         super().__init__()
         self.engine = engine or Engine()
+        self.program = AceProgram(str(self.engine.url))
+
+    def busy(self) -> bool:
+        return any(j.status in ACTIVE for j in list(self._jobs.values()))
 
     def _model(self, job):
         return self.engine
@@ -218,12 +225,41 @@ router = APIRouter(prefix="/api/songs", tags=["Song Maker"])
 @router.get("/engine")
 def read_engine():
     """Whether ACE-Step answers, and what the models it has can do."""
+    control = {"startable": maker.program.installed, "owned": maker.program.owned}
     try:
         models = maker.engine.models()
     except (httpx.HTTPError, ValueError, KeyError):
-        return {"online": False, "ready": False, "writer": False, "models": {}}
-    return {"online": True, "ready": all(models.get(k) for k in ("dit", "embedding", "vae")),
+        return {"online": False, "ready": False, "writer": False, "models": {}, **control}
+    return {**control, "online": True, "ready": all(models.get(k) for k in ("dit", "embedding", "vae")),
             "writer": bool(models.get("lm")), "models": models}
+
+
+def _local(request: Request) -> None:
+    """Only this computer, and only this app's page, may start or stop programs."""
+    here = request.client and request.client.host in ("127.0.0.1", "::1")
+    origin = request.headers.get("origin")
+    if not here or request.url.hostname not in ("localhost", "127.0.0.1") \
+            or (origin is not None and not re.fullmatch(LOCAL, origin)):
+        raise HTTPException(status_code=403, detail="Only the app on this computer can do that")
+
+
+@router.put("/engine", dependencies=[Depends(_local)])
+def start_engine():
+    try:
+        maker.program.start(lambda: read_engine()["online"], maker.busy)
+    except (StartError, OSError) as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    return read_engine()
+
+
+@router.delete("/engine", dependencies=[Depends(_local)])
+def stop_engine():
+    if not maker.program.owned:
+        raise HTTPException(status_code=409, detail="This app did not start ACE-Step, so it does not stop it")
+    if maker.busy():
+        raise HTTPException(status_code=409, detail="A song is being made. Wait for it, or cancel it first.")
+    maker.program.stop()
+    return read_engine()
 
 
 def _check(r: SongRequest, engine: dict) -> None:
@@ -252,6 +288,7 @@ def create_job(request: str = Form(...), file: UploadFile | None = File(None)):
         raise HTTPException(status_code=400, detail=f"{where}: {first['msg']}") from None
     if r.task != "create" and file is None:
         raise HTTPException(status_code=400, detail="Choose a song first")
+    maker.program.used = time.monotonic()
     _check(r, read_engine())
 
     folder = Path(tempfile.mkdtemp(prefix="ai-music-song-"))

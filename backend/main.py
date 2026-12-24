@@ -10,27 +10,28 @@ from database import engine, Base, get_db
 from models import MusicCheckpoint
 from music_engine import MusicEngine, GenerateRequest
 from audio_tools import router as audio_router
-from songs import router as songs_router
+import songs
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     print("Backend initialized with PrettyMIDI")
     yield
+    songs.maker.program.stop()
 
 app = FastAPI(lifespan=lifespan)
 
-# Enable CORS for React frontend development
+# Only pages on this computer: another website must not reach the songs or start programs
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origin_regex=songs.LOCAL,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 app.include_router(audio_router)
-app.include_router(songs_router)
+app.include_router(songs.router)
 
 @app.post("/api/generate")
 async def generate_music(req: GenerateRequest, db: Session = Depends(get_db)):
