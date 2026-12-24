@@ -6,7 +6,8 @@ import Workspace from './components/Workspace';
 import AudioStudio from './components/studio/AudioStudio';
 import SongMaker from './components/studio/SongMaker';
 import { generateMusic, remixMusic } from './services/api';
-import { varyMelody, writeMelody } from './services/melodyModel';
+import { continueMelody, varyMelody, writeMelody } from './services/melodyModel';
+import { MIDI_TEMPLATES } from './templates';
 import './styles/App.css';
 
 const App = () => {
@@ -24,6 +25,7 @@ const App = () => {
   const [currentTime, setCurrentTime] = useState(0);
   const [checkpoints, setCheckpoints] = useState([]);
   const [view, setView] = useState('midi'); // 'midi' | 'song' | 'audio'
+  const [template, setTemplate] = useState(null); // { name, bass, progression }
   const [songToSplit, setSongToSplit] = useState(null);
 
   // States to track categorical parameters for the AI backend
@@ -76,11 +78,11 @@ const App = () => {
 
   // Real-time update: If style changes, re-generate automatically
   useEffect(() => {
-    if (remixSequence && !loading) {
+    if ((remixSequence || template) && !loading) {
       handleGenerate();
     }
     // Removed bpm to prevent regeneration when only changing tempo
-  }, [style, mode, root, timeSig, complexity, structure]);
+  }, [style, mode, root, timeSig, complexity, structure, template]);
 
   const stopPlayer = (shouldResetTime = true) => {
     if (playerRef.current?.isPlaying()) playerRef.current.stop();
@@ -169,7 +171,7 @@ const App = () => {
     finally { setLoading(false); abortControllerRef.current = null; }
   };
 
-  const handleGenerate = async () => {
+  const generate = async (tune = null) => {
     setLoading(true); setStatus('Generating...'); setUploadProgress(0); stopPlayer();
     abortControllerRef.current = new AbortController();
     try {
@@ -179,7 +181,9 @@ const App = () => {
       if (instrumentName !== 'drums') {
         setStatus('Writing the melody with MusicVAE...');
         try {
-          melody = await writeMelody(mvaeRef.current, { structure, length, temperature: temp });
+          melody = tune
+            ? await continueMelody(mvaeRef.current, tune, { qpm: bpm, structure, length, temperature: temp })
+            : await writeMelody(mvaeRef.current, { structure, length, temperature: temp });
         } catch (err) {
           console.error('MusicVAE failed:', err);
           note = ' (built-in patterns: the MusicVAE model could not be used)';
@@ -187,6 +191,8 @@ const App = () => {
       }
       const payload = {
         melody,
+        bass: template?.bass,
+        progression: template?.progression,
         style,
         instrument: instrumentName,
         instrument_id: instrument,
@@ -247,6 +253,8 @@ const App = () => {
     finally { setLoading(false); abortControllerRef.current = null; }
   };
 
+  const handleGenerate = () => generate(); // as a click handler: the event is not a tune
+
   // Auto-train the Personal AI whenever the sequence notes change
   useEffect(() => {
     if (remixSequence && remixSequence.notes.length >= 4 && !loading) {
@@ -295,6 +303,11 @@ const App = () => {
       else if (term === "Stop" && isPlaying) stopPlayer();
       else if (term === "Add CDEFGAB") handleAddCDEFGABSequence();
       else if (term === "Download") handleDownload();
+    } else if (category === "Templates") {
+      // All set in one go, so the effect above generates once with every new value
+      const t = MIDI_TEMPLATES[term];
+      setBpm(t.bpm); setMode(t.mode); setRoot(t.root); setStyle(t.style); setTemp(t.temp);
+      setTemplate({ name: term, bass: t.bass, progression: t.progression });
     } else if (category === "Checkpoints") {
       const cp = checkpoints.find(c => c.id.toString() === term);
       if (cp) { setRemixSequence(cp.sequence); setStatus(`Loaded ${cp.type}`); }
@@ -450,6 +463,19 @@ const App = () => {
     setStatus('Note added manually');
   };
 
+  // Lays a tune from the keyboard over what is in the editor
+  const handleTuneAdd = (tune) => {
+    const isDrum = instrument === 118 || instrument === 128;
+    const notes = tune.map((n) => ({ ...n, program: isDrum ? 0 : instrument, isDrum }));
+    setRemixSequence(prev => ({
+      notes: [...(prev?.notes || []), ...notes],
+      tempos: [{ qpm: bpm }],
+      ticksPerQuarter: prev?.ticksPerQuarter || 220,
+      totalTime: Math.max(prev?.totalTime || 0, ...notes.map(n => n.endTime))
+    }));
+    setStatus('Tune added');
+  };
+
   const handleNoteRemove = (noteToRemove) => {
     setRemixSequence(prev => {
       if (!prev) return prev;
@@ -551,7 +577,8 @@ const App = () => {
           activeValues={{
             style, instrumentName, structure, complexity, role,
             theoryTerm, prodTerm, phrase,
-            transposeVal, isReversed, isHumanized, mode, root, timeSig
+            transposeVal, isReversed, isHumanized, mode, root, timeSig,
+            template: template?.name
           }}
           sequence={remixSequence}
           temp={temp} setTemp={setTemp}
@@ -587,6 +614,7 @@ const App = () => {
           style={style}
           complexity={complexity}
           structure={structure}
+          keyboard={{ active: view === 'midi', instrument, loading, onAdd: handleTuneAdd, onGenerate: generate }}
         />
       </div>
     </div>

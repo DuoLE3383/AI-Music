@@ -95,6 +95,8 @@
   justify-content: center;
 }
 
+.music-glossary-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+
 .music-glossary-chip.active {
   background-color: #6366f1;
   color: #ffffff;

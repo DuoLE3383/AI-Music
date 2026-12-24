@@ -1,4 +1,5 @@
 import io
+from typing import Annotated
 import numpy as np
 import pretty_midi
 from pydantic import BaseModel, Field
@@ -68,6 +69,15 @@ COMPLEXITY_MAP = {
     "harmony": 0.8
 }
 
+# Where the bass plays in a bar, as (start, length) in sixteenth notes
+BASS_PATTERNS = {
+    "pulse": [(0, 3.8), (4, 3.8), (8, 3.8), (12, 3.8)],
+    "offbeat": [(2, 1.8), (6, 1.8), (10, 1.8), (14, 1.8)],
+    "rolling": [(b + s, 0.8) for b in (0, 4, 8, 12) for s in (1, 2, 3)],     # leaves the beat to the kick
+    "eighths": [(s, 1.8) for s in range(0, 16, 2)],
+    "syncopated": [(0, 1.8), (3, 0.8), (6, 1.8), (10, 1.8), (13, 0.8)],
+}
+
 class MelodyNote(BaseModel):
     pitch: int = Field(ge=0, le=127)
     start: int = Field(ge=0, le=1024)   # in sixteenth notes from the beginning
@@ -75,6 +85,8 @@ class MelodyNote(BaseModel):
 
 class GenerateRequest(BaseModel):
     melody: list[MelodyNote] | None = Field(None, max_length=2048)  # written by the model; None: use the built-in patterns
+    bass: str | None = Field(None, pattern=f"^({'|'.join(BASS_PATTERNS)})$")
+    progression: list[Annotated[int, Field(ge=0, le=6)]] | None = Field(None, min_length=1, max_length=16)  # scale degrees
     style: str = "pop"
     instrument: str = "piano"
     instrument_id: int = 0
@@ -187,7 +199,7 @@ class MusicEngine:
         sixteenth = 60.0 / max(40, req.bpm) / 4.0
         
         # Define a functional progression: I - vi - IV - V (Classic Pop)
-        progression_degrees = [0, 5, 3, 4] 
+        progression_degrees = req.progression or [0, 5, 3, 4]
         current_time = 0
         
         # Get rhythmic weights based on complexity
@@ -203,10 +215,10 @@ class MusicEngine:
             if not is_drum:
                 # BASS (The Pulse): Establish the "1 - 2 - 3 - 4" heartbeat
                 bass_pitch = 36 + root_offset + scale_intervals[chord_root_degree]
-                for beat in range(4):
-                    b_start = current_time + (beat * sixteenth * 4)
-                    b_end = b_start + (sixteenth * 3.8) # Slight gap for definition
-                    bass_inst.notes.append(pretty_midi.Note(velocity=90, pitch=bass_pitch, start=b_start, end=b_end))
+                for start, length in BASS_PATTERNS[req.bass or "pulse"]:
+                    b_start = current_time + start * sixteenth
+                    bass_inst.notes.append(pretty_midi.Note(velocity=90, pitch=bass_pitch, start=b_start,
+                                                            end=b_start + length * sixteenth))
 
             # 3. MELODY (The Pattern): "Walk and Run" logic
             # Instead of fixed 8th notes, we fill the 16 slots of the bar dynamically

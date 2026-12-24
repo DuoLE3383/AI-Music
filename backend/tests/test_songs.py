@@ -177,3 +177,16 @@ def test_midi_uses_the_melody_it_is_given_and_explains_a_wrong_file(monkeypatch)
 
     res = client.post("/api/remix", files={"file": ("a.mp3", b"ID3")})
     assert res.status_code == 400 and "Song Maker" in res.json()["detail"]
+
+
+def test_midi_template_sets_the_bass_and_the_chords(monkeypatch):
+    import main
+    monkeypatch.setattr(main.MusicEngine, "save_to_history", lambda *a: None)
+    client = TestClient(main.app)
+    res = client.post("/api/generate", json={"bpm": 120, "structure": "hook", "mode": "minor", "root": "A",
+                                             "bass": "offbeat", "progression": [0, 5, 2, 6]})
+    bass = pretty_midi.PrettyMIDI(io.BytesIO(res.content)).instruments[-1]
+    assert [n.pitch for n in bass.notes[::4]] == [45, 53, 48, 55]       # A, F, C, G
+    assert [round(n.start, 2) for n in bass.notes[:4]] == [0.25, 0.75, 1.25, 1.75]
+    assert client.post("/api/generate", json={"bass": "nope"}).status_code == 422
+    assert client.post("/api/generate", json={"progression": [9]}).status_code == 422

@@ -1,6 +1,7 @@
 # AI-Music
 
-- **MIDI**: generate, remix and edit MIDI sequences. Melodies are written by Google Magenta's MusicVAE in the
+- **MIDI**: generate, remix and edit MIDI sequences, from templates or from a tune played on the
+  keyboard (screen, computer keys or a MIDI keyboard). Melodies are written by Google Magenta's MusicVAE in the
   browser; the bass line and drums come from built-in patterns.
 - **Song Maker**: make a song from a description, remix it, redo a section, extend it, or find its tempo and key.
   Uses [ACE-Step 1.5](https://huggingface.co/ACE-Step/Ace-Step1.5) through a separate program (see below).

@@ -1,0 +1,45 @@
+.keyboard {
+  margin-top: 16px;
+  padding: 16px;
+  background-color: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+.keyboard-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.keyboard-btn {
+  padding: 8px 12px;
+  background: transparent;
+  color: #e4e4e7;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.keyboard-btn:hover:not(:disabled) { border-color: var(--accent-primary); }
+.keyboard-btn:disabled { color: #71717a; cursor: not-allowed; }
+.keyboard-btn.primary:not(:disabled) { background-color: #4f46e5; color: #ffffff; }
+.keyboard-btn.recording { background-color: #b91c1c; color: #ffffff; }
+.keyboard-btn:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.keyboard-octave { display: flex; gap: 8px; align-items: center; margin-left: auto; color: #e4e4e7; font-size: 13px; }
+.keyboard-hint { margin: 12px 0 0; color: #a1a1aa; font-size: 12px; line-height: 1.5; }
+.keyboard > .keyboard-btn + .keyboard-hint { margin-left: 12px; }
+
+.keyboard-keys { position: relative; height: 140px; touch-action: none; user-select: none; }
+.keyboard-key {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 0 8px;
+  border: 1px solid #18181b;
+  border-radius: 0 0 4px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: none;
+}
+.keyboard-key.white { height: 100%; background-color: #f4f4f5; color: #52525b; }
+.keyboard-key.black { height: 62%; z-index: 1; background-color: #18181b; color: #d4d4d8; }
+.keyboard-key.down { background-color: var(--accent-primary); color: #ffffff; }

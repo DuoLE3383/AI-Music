@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import useJob, { messageOf } from '../../hooks/useJob';
 import { getSongEngine, songJobs } from '../../services/api';
+import { LYRIC_TEMPLATES, SONG_TEMPLATES } from '../../templates';
 import './AudioStudio.css';
 
 const TASKS = [
@@ -10,14 +11,6 @@ const TASKS = [
   { id: 'extend', name: 'Extend', hint: 'Continue a song past its end.' },
   { id: 'analyse', name: 'Analyse', hint: 'Find the tempo, key, style and lyrics.' },
 ];
-const STYLES = {
-  'Festival EDM': [128, 'Festival EDM, big room, huge supersaw lead, punchy sidechained kick, long build-up with snare roll and risers, explosive drop'],
-  'Deep House': [122, 'Deep house, warm analog bassline, four on the floor kick, shuffled hi-hats, soft Rhodes chords, smooth late-night groove'],
-  'Tech House': [126, 'Tech house, rolling groovy bassline, tight punchy drums, percussive loops, minimal stabs, club energy'],
-  'Uplifting Trance': [138, 'Uplifting trance, euphoric supersaw lead, rolling offbeat bass, wide pads, emotional breakdown, soaring climax'],
-  'Progressive Trance': [132, 'Progressive trance, hypnotic arpeggios, deep driving bass, evolving pads, slow build, atmospheric'],
-  'Psytrance': [145, 'Psytrance, galloping sixteenth-note bassline, acid squelches, psychedelic effects, relentless driving kick'],
-};
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const KEYS = NOTES.flatMap((n) => [`${n} minor`, `${n} major`]);
 const FACTS = { bpm: 'Tempo (BPM)', key: 'Key', time: 'Beats per bar', language: 'Language', caption: 'Style', lyrics: 'Lyrics' };
@@ -171,12 +164,15 @@ const SongMaker = ({ hidden, onSplit }) => {
 
         {needsWords && (
           <>
-            <fieldset className="studio-chips" disabled={busy}>
-              <legend>Style starter</legend>
-              {Object.entries(STYLES).map(([name, [tempo, text]]) => (
-                <button key={name} type="button" onClick={() => { setCaption(text); setBpm(String(tempo)); }}>{name}</button>
-              ))}
-            </fieldset>
+            {Object.entries(SONG_TEMPLATES).map(([genre, songs]) => (
+              <fieldset key={genre} className="studio-chips" disabled={busy}>
+                <legend>{genre} templates</legend>
+                {Object.entries(songs).map(([name, [tempo, text]]) => (
+                  <button key={name} type="button" aria-pressed={caption === text}
+                    onClick={() => { setCaption(text); setBpm(String(tempo)); }}>{name}</button>
+                ))}
+              </fieldset>
+            ))}
             <label className="studio-field">
               Sound
               <textarea rows="4" maxLength="2000" value={caption} disabled={busy}
@@ -209,6 +205,14 @@ const SongMaker = ({ hidden, onSplit }) => {
               <input type="checkbox" checked={instrumental} disabled={busy} onChange={(e) => setInstrumental(e.target.checked)} />
               Instrumental, no vocals
             </label>
+            {!instrumental && (
+              <fieldset className="studio-chips" disabled={busy || Boolean(lyrics.replace(/\[.*?\]/g, '').trim())}>
+                <legend>Lyric layout</legend>
+                {Object.entries(LYRIC_TEMPLATES).map(([name, layout]) => (
+                  <button key={name} type="button" onClick={() => setLyrics(layout)}>{name}</button>
+                ))}
+              </fieldset>
+            )}
             {!instrumental && (
               <label className="studio-field">
                 Lyrics
@@ -281,7 +285,7 @@ const SongMaker = ({ hidden, onSplit }) => {
         {!busy && !error && usable && job?.status !== 'done' && (
           <div className="studio-empty">
             <h2>No song yet</h2>
-            <p>Pick a style starter or describe the sound, then make it. The versions appear here.</p>
+            <p>Pick a template or describe the sound, then make it. The versions appear here.</p>
           </div>
         )}
       </section>

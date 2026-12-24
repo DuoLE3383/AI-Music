@@ -64,6 +64,8 @@
   cursor: pointer;
 }
 .studio-chips button:hover, .studio-next button:hover { border-color: var(--accent-primary); }
+.studio-chips button[aria-pressed="true"] { border-color: var(--accent-primary); background-color: rgba(99, 102, 241, 0.2); }
+.studio-chips button:disabled { color: #71717a; cursor: not-allowed; }
 .studio-next { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 .studio-facts { margin: 0; display: grid; gap: 12px; }
