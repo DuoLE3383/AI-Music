@@ -3,6 +3,7 @@ import * as mm from '@magenta/music';
 import Header from './components/Header';
 import Sidebar from './components/sidebar/Sidebar';
 import Workspace from './components/Workspace';
+import AudioStudio from './components/studio/AudioStudio';
 import { generateMusic, remixMusic } from './services/api';
 import './styles/App.css';
 
@@ -20,6 +21,7 @@ const App = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [checkpoints, setCheckpoints] = useState([]);
+  const [view, setView] = useState('midi'); // 'midi' | 'audio'
 
   // States to track categorical parameters for the AI backend
   const [style, setStyle] = useState('pop');
@@ -499,11 +501,19 @@ const App = () => {
     }
   };
 
+  const changeView = (next) => {
+    if (next === 'audio' && isPlaying) stopPlayer(); // its stop button is about to be hidden
+    setView(next);
+  };
+
   return (
     <div className="app-container">
-      <Header status={status} />
+      <Header status={status} view={view} onViewChange={changeView} />
 
-      <div className="main-layout">
+      {/* Both views stay mounted, so a sequence or a running audio job survives switching */}
+      <AudioStudio hidden={view !== 'audio'} />
+
+      <div className="main-layout" style={view === 'midi' ? undefined : { display: 'none' }}>
         <Sidebar
           onSelect={handleGlossarySelect}
           activeValues={{

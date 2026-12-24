@@ -6,3 +6,8 @@ setuptools
 numpy
 pretty_midi
 sqlalchemy
+
+# HarmoChrono (backend/harmochrono)
+onnxruntime>=1.18.0
+huggingface-hub>=0.24.0
+soundfile>=0.12.1

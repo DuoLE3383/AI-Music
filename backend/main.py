@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from database import engine, Base, get_db
 from models import MusicCheckpoint
 from music_engine import MusicEngine, GenerateRequest
+from audio_tools import router as audio_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -26,6 +27,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(audio_router)
 
 @app.post("/api/generate")
 async def generate_music(req: GenerateRequest, db: Session = Depends(get_db)):
