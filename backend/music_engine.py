@@ -1,7 +1,7 @@
 import io
 import numpy as np
 import pretty_midi
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from models import MusicCheckpoint
 
@@ -68,7 +68,13 @@ COMPLEXITY_MAP = {
     "harmony": 0.8
 }
 
+class MelodyNote(BaseModel):
+    pitch: int = Field(ge=0, le=127)
+    start: int = Field(ge=0, le=1024)   # in sixteenth notes from the beginning
+    length: int = Field(ge=1, le=64)
+
 class GenerateRequest(BaseModel):
+    melody: list[MelodyNote] | None = Field(None, max_length=2048)  # written by the model; None: use the built-in patterns
     style: str = "pop"
     instrument: str = "piano"
     instrument_id: int = 0
@@ -204,7 +210,7 @@ class MusicEngine:
 
             # 3. MELODY (The Pattern): "Walk and Run" logic
             # Instead of fixed 8th notes, we fill the 16 slots of the bar dynamically
-            filled_sixteenths = 0
+            filled_sixteenths = 16 if req.melody and not is_drum else 0
             while filled_sixteenths < 16:
                 # Pick a rhythm: 4 (Quarter), 2 (Eighth), or 1 (Sixteenth)
                 possible_durs = [4, 2, 1]
@@ -234,6 +240,13 @@ class MusicEngine:
             
             current_time += bar_duration
         
+        if req.melody and not is_drum:
+            for n in req.melody:
+                end = min(n.start + n.length, num_bars * 16)
+                if n.start < end:
+                    inst.notes.append(pretty_midi.Note(velocity=100, pitch=n.pitch, start=n.start * sixteenth,
+                                                       end=end * sixteenth))
+
         pm.instruments.append(inst)
         if not is_drum:
             pm.instruments.append(bass_inst)

@@ -79,7 +79,7 @@ const MusicFunctions = ({
           <div className="music-glossary-module-content">
             <div className="music-glossary-sub-section">
               <div className="music-glossary-sub-label">Base MIDI File</div>
-              <input type="file" onChange={(e) => setFile(e.target.files[0])} className="music-glossary-file-input" />
+              <input type="file" accept=".mid,.midi" aria-label="Base MIDI file" onChange={(e) => setFile(e.target.files[0])} className="music-glossary-file-input" />
             </div>
 
             <div style={{ display: 'flex', gap: '12px' }}>

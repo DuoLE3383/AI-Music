@@ -2,6 +2,7 @@ import React from 'react';
 
 const VIEWS = [
   { id: 'midi', label: 'MIDI' },
+  { id: 'song', label: 'Song Maker' },
   { id: 'audio', label: 'Audio Studio' },
 ];
 

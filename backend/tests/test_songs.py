@@ -1,0 +1,179 @@
+import io
+import json
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import pretty_midi
+import pytest
+import soundfile as sf
+import uvicorn
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+import audio_tools  # noqa: E402
+import songs  # noqa: E402
+from fake_ace import make_app  # noqa: E402
+
+
+@pytest.fixture
+def start(monkeypatch, tmp_path):
+    """Start the stand-in engine on a real port, and give a client of our API that uses it."""
+    servers = []
+    monkeypatch.setattr(songs, "POLL_SECONDS", 0.02)
+    monkeypatch.setattr(audio_tools.tempfile, "tempdir", str(tmp_path))
+
+    def go(online=True, **options):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        engine = make_app(**options)
+        if online:
+            server = uvicorn.Server(uvicorn.Config(engine, host="127.0.0.1", port=port, log_level="warning"))
+            thread = threading.Thread(target=server.run, daemon=True)
+            thread.start()
+            servers.append((server, thread))
+            while not server.started:
+                time.sleep(0.01)
+        monkeypatch.setattr(songs, "maker", songs.SongMaker(songs.Engine(f"http://127.0.0.1:{port}")))
+        app = FastAPI()
+        app.include_router(songs.router)
+        client = TestClient(app)
+        client.engine = engine.state
+        return client
+
+    yield go
+    for server, thread in servers:
+        server.should_exit = True
+        thread.join(5)
+
+
+def song(seconds=2, fmt="WAV"):
+    out = io.BytesIO()
+    sf.write(out, 0.3 * np.sin(np.arange(int(44100 * seconds)) / 20), 44100, format=fmt)
+    return out.getvalue()
+
+
+def post(client, data=None, **request):
+    files = {"file": ("My Song.flac", data)} if data else None
+    return client.post("/api/songs/jobs", data={"request": json.dumps(request)}, files=files)
+
+
+def finish(client, res):
+    assert res.status_code == 202, res.text
+    for _ in range(500):
+        job = client.get(f"/api/songs/jobs/{res.json()['id']}").json()
+        if job["status"] not in ("queued", "running"):
+            return job
+        time.sleep(0.02)
+    raise AssertionError("the job never ended")
+
+
+def test_create_plans_with_the_language_model_then_makes_every_version(start):
+    client = start()
+    job = finish(client, post(client, caption="uplifting trance", bpm=138, key="A minor", duration=12, variations=2, seed=7))
+    assert job["status"] == "done", job["error"]
+    assert job["tracks"] == ["version-1", "version-2"]
+    assert job["info"]["bpm"] == 138 and job["info"]["key"] == "A minor"
+    (_, asked, _), (_, made, _) = client.engine.calls
+    assert asked["lyrics"] == "[Instrumental]" and asked["duration"] == 12 and asked["seed"] == 7
+    assert made["audio_codes"] == "1,2,3" and made["synth_model"] == "acestep-v15-turbo"
+    res = client.get(f"/api/songs/jobs/{job['id']}/version-2.wav")
+    info = sf.info(io.BytesIO(res.content))
+    assert (info.duration, info.subtype) == (12, "PCM_24")
+
+
+def test_create_without_the_language_model_goes_straight_to_the_music(start):
+    client = start(lm=False)
+    assert finish(client, post(client, caption="deep house", duration=10))["status"] == "done"
+    assert [c[0] for c in client.engine.calls] == ["synth"]
+    res = post(client, caption="deep house", instrumental=False)
+    assert res.status_code == 400 and "lyrics" in res.json()["detail"]
+
+
+@pytest.mark.parametrize("request_, sent", [
+    ({"task": "remix", "strength": 0.3}, {"task_type": "cover-nofsq", "audio_cover_strength": 0.3}),
+    ({"task": "repair", "start": 0.5, "end": 1.5}, {"task_type": "repaint", "repainting_start": 0.5, "repainting_end": 1.5}),
+    ({"task": "extend", "extra": 5}, {"task_type": "repaint", "repainting_start": 2, "repainting_end": 7}),
+])
+def test_tasks_with_a_source(start, request_, sent):
+    client = start()
+    job = finish(client, post(client, song(fmt="FLAC"), caption="house", **request_))
+    assert job["status"] == "done", job["error"]
+    (kind, asked, audio), = client.engine.calls
+    assert kind == "synth" and sent.items() <= asked.items()
+    assert sf.info(io.BytesIO(audio["audio"])).format == "WAV"      # the engine cannot read FLAC
+    assert ("ref_audio" in audio) == (request_["task"] == "remix")
+    res = client.get(f"/api/songs/jobs/{job['id']}/version-1.wav")
+    assert sf.info(io.BytesIO(res.content)).duration == (7 if request_["task"] == "extend" else 2)
+
+
+def test_analyse(start):
+    client = start()
+    job = finish(client, post(client, song(), task="analyse"))
+    assert job["status"] == "done" and job["tracks"] == []
+    assert job["info"] == {"bpm": 138, "key": "F# minor", "time": "4", "caption": "melodic trance"}
+    client = start(lm=False)
+    assert post(client, song(), task="analyse").status_code == 400
+
+
+def test_engine_not_running(start):
+    client = start(online=False)
+    assert client.get("/api/songs/engine").json()["online"] is False
+    res = post(client, caption="house")
+    assert res.status_code == 503 and "not running" in res.json()["detail"]
+
+
+def test_engine_failure_is_reported(start):
+    client = start(fail=True)
+    job = finish(client, post(client, caption="house"))
+    assert job["status"] == "failed" and "ace-server window" in job["error"]
+
+
+def test_cancel_reaches_the_engine_and_removes_the_files(start, tmp_path):
+    client = start(seconds=30)
+    job = post(client, song(), task="remix", caption="house").json()
+    while not client.engine.jobs:
+        time.sleep(0.01)
+    assert client.delete(f"/api/songs/jobs/{job['id']}").status_code == 200
+    for _ in range(200):
+        if not list(tmp_path.glob("ai-music-song-*")):
+            break
+        time.sleep(0.02)
+    assert not list(tmp_path.glob("ai-music-song-*"))
+    assert all(j["cancelled"] for j in client.engine.jobs.values())
+
+
+@pytest.mark.parametrize("request_, data", [
+    ({"caption": " "}, None),
+    ({"caption": "x", "key": "H major"}, None),
+    ({"caption": "x", "variations": 99}, None),
+    ({"task": "remix", "caption": "x"}, None),
+    ({"task": "remix", "caption": "x"}, b"not audio"),
+    ({"task": "repair", "caption": "x", "start": 1, "end": 1}, song()),
+    ({"task": "repair", "caption": "x", "start": 1, "end": 60}, song()),
+    ({"task": "remix", "caption": "x", "instrumental": False}, song()),
+])
+def test_bad_requests_leave_nothing_behind(start, tmp_path, request_, data):
+    client = start()
+    res = post(client, data, **request_)
+    assert res.status_code == 400 and res.json()["detail"]
+    assert not list(tmp_path.glob("ai-music-song-*"))
+
+
+def test_midi_uses_the_melody_it_is_given_and_explains_a_wrong_file(monkeypatch):
+    import main
+    monkeypatch.setattr(main.MusicEngine, "save_to_history", lambda *a: None)
+    client = TestClient(main.app)
+    melody = [{"pitch": 60, "start": 0, "length": 4}, {"pitch": 61, "start": 4, "length": 2}]
+    res = client.post("/api/generate", json={"melody": melody, "bpm": 120, "structure": "hook"})
+    lead, bass = pretty_midi.PrettyMIDI(io.BytesIO(res.content)).instruments
+    assert [(n.pitch, round(n.start, 2), round(n.end, 2)) for n in lead.notes] == [(60, 0, 0.5), (62, 0.5, 0.75)]
+    assert len(bass.notes) == 16
+
+    res = client.post("/api/remix", files={"file": ("a.mp3", b"ID3")})
+    assert res.status_code == 400 and "Song Maker" in res.json()["detail"]

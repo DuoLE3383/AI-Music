@@ -11,3 +11,6 @@ sqlalchemy
 onnxruntime>=1.18.0
 huggingface-hub>=0.24.0
 soundfile>=0.12.1
+
+# Song Maker (talks to ACE-Step's ace-server)
+httpx>=0.27

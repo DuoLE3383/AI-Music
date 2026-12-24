@@ -4,7 +4,9 @@ import Header from './components/Header';
 import Sidebar from './components/sidebar/Sidebar';
 import Workspace from './components/Workspace';
 import AudioStudio from './components/studio/AudioStudio';
+import SongMaker from './components/studio/SongMaker';
 import { generateMusic, remixMusic } from './services/api';
+import { varyMelody, writeMelody } from './services/melodyModel';
 import './styles/App.css';
 
 const App = () => {
@@ -21,7 +23,8 @@ const App = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [checkpoints, setCheckpoints] = useState([]);
-  const [view, setView] = useState('midi'); // 'midi' | 'audio'
+  const [view, setView] = useState('midi'); // 'midi' | 'song' | 'audio'
+  const [songToSplit, setSongToSplit] = useState(null);
 
   // States to track categorical parameters for the AI backend
   const [style, setStyle] = useState('pop');
@@ -145,9 +148,24 @@ const App = () => {
         abortControllerRef.current.signal
       );
       const ns = await mm.blobToNoteSequence(res.data);
+      const own = ns.tempos?.[0]?.qpm || 120; // the file's tempo, which its note times are in
+      let note = '';
+      setStatus('Writing a variation with MusicVAE...');
+      try {
+        ns.notes = await varyMelody(mvaeRef.current, ns.notes, { qpm: own, temperature: temp });
+      } catch (err) {
+        console.error('MusicVAE remix failed:', err);
+        note = ' (melody unchanged: the MusicVAE model could not be used)';
+      }
       ns.tempos = [{ qpm: bpm }]; // Force consistency with UI state
-      setRemixSequence(ns); setStatus('Remix complete!');
-    } catch (e) { setStatus(e.name === 'AbortError' ? 'Cancelled' : 'Failed'); }
+      setRemixSequence(ns); setStatus(`Remix complete!${note}`);
+    } catch (e) {
+      let reason = e.message;
+      if (e.response?.data instanceof Blob) {
+        try { reason = JSON.parse(await e.response.data.text()).detail || reason; } catch { /* not JSON */ }
+      }
+      setStatus(e.code === 'ERR_CANCELED' ? 'Cancelled' : `Remix failed: ${reason}`);
+    }
     finally { setLoading(false); abortControllerRef.current = null; }
   };
 
@@ -155,7 +173,20 @@ const App = () => {
     setLoading(true); setStatus('Generating...'); setUploadProgress(0); stopPlayer();
     abortControllerRef.current = new AbortController();
     try {
+      // Drums stay with the built-in patterns: this MusicVAE model writes melodies only
+      let melody = null;
+      let note = '';
+      if (instrumentName !== 'drums') {
+        setStatus('Writing the melody with MusicVAE...');
+        try {
+          melody = await writeMelody(mvaeRef.current, { structure, length, temperature: temp });
+        } catch (err) {
+          console.error('MusicVAE failed:', err);
+          note = ' (built-in patterns: the MusicVAE model could not be used)';
+        }
+      }
       const payload = {
+        melody,
         style,
         instrument: instrumentName,
         instrument_id: instrument,
@@ -188,7 +219,7 @@ const App = () => {
 
       const ns = await mm.blobToNoteSequence(res.data);
       ns.tempos = [{ qpm: bpm }]; // Force consistency with UI state
-      setRemixSequence(ns); setStatus('Generation complete!');
+      setRemixSequence(ns); setStatus(`Generation complete!${note}`);
       setCheckpoints(prev => [{
         id: Date.now(),
         type: `AI ${style.toUpperCase()}`,
@@ -502,7 +533,7 @@ const App = () => {
   };
 
   const changeView = (next) => {
-    if (next === 'audio' && isPlaying) stopPlayer(); // its stop button is about to be hidden
+    if (next !== 'midi' && isPlaying) stopPlayer(); // its stop button is about to be hidden
     setView(next);
   };
 
@@ -511,7 +542,8 @@ const App = () => {
       <Header status={status} view={view} onViewChange={changeView} />
 
       {/* Both views stay mounted, so a sequence or a running audio job survives switching */}
-      <AudioStudio hidden={view !== 'audio'} />
+      <SongMaker hidden={view !== 'song'} onSplit={(song) => { setSongToSplit(song); changeView('audio'); }} />
+      <AudioStudio hidden={view !== 'audio'} incoming={songToSplit} />
 
       <div className="main-layout" style={view === 'midi' ? undefined : { display: 'none' }}>
         <Sidebar
