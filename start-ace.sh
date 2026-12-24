@@ -38,6 +38,7 @@ if nvidia-smi -L 2>/dev/null; then
   fi
 else
   echo "No NVIDIA card found: using the processor, which is slow. Try a 10-second song first."
+  echo "With an AMD or Intel card, start-ace.ps1 is faster (see the README)."
 fi
 
 build=$SRC/build-$kind
