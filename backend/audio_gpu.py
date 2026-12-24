@@ -8,6 +8,10 @@ all of its next states, so they stay on the card instead of being copied there a
 """
 import os
 import tempfile
+import threading
+from collections import deque
+from contextlib import contextmanager
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +24,45 @@ TESTED = {"sep_base_48k", "sep_pro_48k", "se_pro_48k"}
 
 def wanted(preset: str | None) -> bool:
     return os.getenv("AUDIO_STUDIO_GPU") == "1" and preset in TESTED
+
+
+def installed() -> bool:
+    return PROVIDER in ort.get_available_providers() and find_spec("onnx") is not None
+
+
+class Turns:
+    """One job at a time on the graphics card, first come first served, whichever queue it is from."""
+
+    def __init__(self):
+        self._line = deque()
+        self._moved = threading.Condition()
+
+    @contextmanager
+    def turn(self, job, cancelled: type[Exception]):
+        """Wait for the card, hold it for the block, and give it back however the block ends.
+
+        `job.waiting` is true meanwhile. Raises `cancelled` if the job is cancelled before its turn.
+        """
+        place = object()
+        with self._moved:
+            self._line.append(place)
+        try:
+            with self._moved:
+                while self._line[0] is not place:
+                    if job.cancelled:
+                        raise cancelled
+                    job.waiting = True
+                    self._moved.wait(0.2)       # also looks at job.cancelled, which wakes nobody
+            job.waiting = False
+            yield
+        finally:
+            job.waiting = False
+            with self._moved:
+                self._line.remove(place)
+                self._moved.notify_all()
+
+
+card = Turns()      # shared by Audio Studio and Song Maker
 
 
 def float_graph(path):

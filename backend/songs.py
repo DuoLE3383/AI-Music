@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
+import audio_gpu
 from ace_program import LOG, AceProgram, StartError
 from audio_tools import ACTIVE, AudioStudio, Cancelled, Job, _save, _seconds
 
@@ -168,6 +169,10 @@ class SongMaker(AudioStudio):
         return self.engine
 
     def _process(self, job: SongJob, engine: Engine) -> dict:
+        with audio_gpu.card.turn(job, Cancelled):
+            return self._make(job, engine)
+
+    def _make(self, job: SongJob, engine: Engine) -> dict:
         def cancelled():
             return job.cancelled
 

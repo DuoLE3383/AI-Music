@@ -271,8 +271,9 @@ const SongMaker = ({ hidden, onSplit }) => {
           <div className="studio-progress">
             <div>
               {uploading ? 'Uploading…' : job?.status === 'queued' ? 'Waiting for the job before it…'
+                : job?.waiting_for_card ? 'Waiting for the graphics card: Audio Studio is using it…'
                 : 'ACE-Step is working…'}
-              <Elapsed key={job?.status || 'upload'} />
+              <Elapsed key={job?.waiting_for_card ? 'card' : job?.status || 'upload'} />
             </div>
             <progress aria-label="Progress" />
             <button type="button" onClick={cancel}>Cancel</button>

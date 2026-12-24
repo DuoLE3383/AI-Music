@@ -215,6 +215,8 @@ def loads(monkeypatch, on_card):
             raise on_card
         return on_card
     monkeypatch.setattr(audio_tools, "studio", audio_tools.AudioStudio(load=load))
+    monkeypatch.setattr(audio_gpu, "installed", lambda: True)
+    monkeypatch.setattr(audio_gpu, "card", audio_gpu.Turns())
     return seen
 
 
@@ -237,6 +239,33 @@ def test_an_error_on_the_card_falls_back_to_the_cpu(client, monkeypatch, while_r
     job = wait(client, post(client).json()["id"])
     assert (job["status"], job["tracks"]) == ("done", ["vocals", "backing"])
     assert seen == ["GpuMusicSeparator", "MusicSeparator"]
+
+
+def test_without_the_packages_the_cpu_is_used_and_no_turn_is_waited_for(client, monkeypatch):
+    seen = loads(monkeypatch, FakeModel())
+    monkeypatch.setenv("AUDIO_STUDIO_GPU", "1")
+    monkeypatch.setattr(audio_gpu, "installed", lambda: False)
+    with audio_gpu.card.turn(audio_tools.Job(*"abcdef"), audio_tools.Cancelled):
+        assert wait(client, post(client).json()["id"])["status"] == "done"
+    assert seen == ["MusicSeparator"]
+
+
+def test_turns_are_in_order_of_arrival():
+    card, order, threads = audio_gpu.Turns(), [], []
+    jobs = [audio_tools.Job(*"abcdef") for _ in range(4)]
+
+    def work(n):
+        with card.turn(jobs[n], audio_tools.Cancelled):
+            order.append(n)
+    with card.turn(audio_tools.Job(*"abcdef"), audio_tools.Cancelled):
+        for n in range(4):
+            threads.append(threading.Thread(target=work, args=(n,)))
+            threads[-1].start()
+            while not jobs[n].waiting:
+                time.sleep(0.01)
+    for t in threads:
+        t.join(5)
+    assert order == [0, 1, 2, 3] and not any(j.waiting for j in jobs) and not card._line
 
 
 def test_cancelling_on_the_card_does_not_start_over_on_the_cpu(client, model, monkeypatch, tmp_path):

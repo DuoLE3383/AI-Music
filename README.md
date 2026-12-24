@@ -25,6 +25,10 @@ npm install && npm start
 
 Audio Studio downloads each model from Hugging Face the first time it is used. The weights are licensed for **non-commercial use only** (CC BY-NC-SA 4.0).
 
+**Graphics card (optional, Windows):** Music Splitter and Voice Clean's high quality run about 3 times faster on a
+DirectX 12 card (measured on an RX 580) after the steps in [requirements-gpu.txt](backend/requirements-gpu.txt), with
+`AUDIO_STUDIO_GPU=1`. They take turns with Song Maker on the card, and any error there falls back to the processor.
+
 ### Song Maker's engine
 
 Song Maker needs `ace-server` from [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) on the same computer as

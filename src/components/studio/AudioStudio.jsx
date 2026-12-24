@@ -78,6 +78,7 @@ const AudioStudio = ({ hidden, incoming }) => {
   const percent = Math.round((job?.progress || 0) * 100);
   const stage = uploading ? 'Uploading…'
     : job?.status === 'queued' ? 'Waiting for the job before it…'
+    : job?.waiting_for_card ? 'Waiting for the graphics card: Song Maker is using it…'
     : converting ? `Converting…${percent ? ` ${percent}%` : ''}`
     : percent === 0 ? 'Loading the model (downloaded on first use)…'
     : `Processing… ${percent}%`;

@@ -55,10 +55,12 @@ class Job:
     error: str | None = None
     outputs: dict = field(default_factory=dict)     # track name -> file
     cancelled: bool = False
+    waiting: bool = False       # running, but another job is using the graphics card
 
     def view(self) -> dict:
         return {"id": self.id, "tool": self.tool, "name": self.name, "status": self.status,
-                "progress": round(self.progress, 3), "error": self.error, "tracks": list(self.outputs)}
+                "progress": round(self.progress, 3), "error": self.error, "tracks": list(self.outputs),
+                "waiting_for_card": self.waiting}
 
 
 class AudioStudio:
@@ -112,9 +114,13 @@ class AudioStudio:
         cls, preset = MODELS.get(job.tool, {}).get(job.quality, (None, None))
         if not audio_gpu.wanted(preset):
             return None
+        if not audio_gpu.installed():       # known without a turn, so do not wait for one
+            log.warning("AUDIO_STUDIO_GPU is set but requirements-gpu.txt is not installed: using the CPU")
+            return None
         try:
-            # not kept between jobs: the card's memory is also needed to make songs
-            return self._process(job, self._load(audio_gpu.on_card(cls), preset))
+            with audio_gpu.card.turn(job, Cancelled):
+                # not kept between jobs: the card's memory is also needed to make songs
+                return self._process(job, self._load(audio_gpu.on_card(cls), preset))
         except Cancelled:
             raise
         except Exception:
