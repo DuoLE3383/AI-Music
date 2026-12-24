@@ -10,13 +10,13 @@
 
 ## Run
 
-Backend (Python 3.10+), on port 8000:
+Backend (Python 3.10+), on port 3940:
 
 ```bash
 cd backend && pip install -r requirements.txt && python main.py
 ```
 
-Web page, on port 3000:
+Web page, on port 3939:
 
 ```bash
 npm install && npm start

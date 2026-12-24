@@ -7,7 +7,7 @@ set -euo pipefail
 REPO=https://github.com/ServeurpersoCom/acestep.cpp
 COMMIT=dea01b490beb0a58dfd6d4b8d37bfb8392236176 # the version Song Maker was written for
 SRC=${ACE_SRC:-$HOME/acestep.cpp}
-PORT=${ACE_PORT:-8085}
+PORT=${ACE_PORT:-3941}
 
 stop() { echo "$*" >&2; exit 1; }
 

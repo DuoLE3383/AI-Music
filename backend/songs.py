@@ -22,7 +22,7 @@ from audio_tools import AudioStudio, Cancelled, Job, _save, _seconds
 
 log = logging.getLogger(__name__)
 
-ENGINE_URL = os.environ.get("ACE_STEP_URL", "http://127.0.0.1:8085").rstrip("/")
+ENGINE_URL = os.environ.get("ACE_STEP_URL", "http://127.0.0.1:3941").rstrip("/")
 MAX_SECONDS = 600       # the model's own limit
 INSTRUMENTAL = "[Instrumental]"
 OFFLINE = "ACE-Step is not running. Start ace-server, then try again (see the README)."

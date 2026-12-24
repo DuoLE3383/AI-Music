@@ -7,7 +7,7 @@ export const messageOf = (e) => {
   const detail = e.response?.data?.detail;
   if (typeof detail === 'string') return detail;
   return e.response ? `The server answered with an error (${e.response.status}).`
-    : 'The server cannot be reached. Is the backend running on port 8000?';
+    : 'The server cannot be reached. Is the backend running on port 3940?';
 };
 
 // One background job on the server: send it, follow it, cancel it. `api` is a jobsApi() of services/api.

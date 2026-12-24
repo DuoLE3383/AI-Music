@@ -5,7 +5,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Models,
     [string]$Source = (Join-Path $env:USERPROFILE 'acestep.cpp'),
-    [int]$Port = 8085,
+    [int]$Port = 3941,
     [switch]$Rebuild
 )
 $ErrorActionPreference = 'Stop'

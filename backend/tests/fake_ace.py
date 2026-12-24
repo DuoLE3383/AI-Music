@@ -86,4 +86,4 @@ def make_app(lm=True, seconds=0.0, fail=False):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(make_app(seconds=3), host="127.0.0.1", port=8085)
+    uvicorn.run(make_app(seconds=3), host="127.0.0.1", port=3941)
