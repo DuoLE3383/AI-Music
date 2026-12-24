@@ -11,6 +11,7 @@ from models import MusicCheckpoint
 from music_engine import MusicEngine, GenerateRequest
 from audio_tools import router as audio_router
 import songs
+from video_mp3 import router as mp3_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -32,6 +33,7 @@ app.add_middleware(
 
 app.include_router(audio_router)
 app.include_router(songs.router)
+app.include_router(mp3_router)
 
 @app.post("/api/generate")
 async def generate_music(req: GenerateRequest, db: Session = Depends(get_db)):

@@ -7,6 +7,7 @@
   Uses [ACE-Step 1.5](https://huggingface.co/ACE-Step/Ace-Step1.5) through a separate program (see below).
 - **Audio Studio**: split a song into vocals and backing track, clean a voice recording, or keep or
   mute one speaker. Uses [HarmoChrono](backend/harmochrono/SOURCE.md).
+  It also saves the sound of a video as an MP3; that needs [ffmpeg](https://ffmpeg.org/download.html) (`winget install Gyan.FFmpeg`).
 
 ## Run
 

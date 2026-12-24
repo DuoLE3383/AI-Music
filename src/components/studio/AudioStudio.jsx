@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import useJob from '../../hooks/useJob';
-import { audioJobs } from '../../services/api';
+import { audioJobs, mp3Jobs } from '../../services/api';
+import { Mp3Fields, Mp3Result, tooLarge } from './VideoToMp3';
 import './AudioStudio.css';
 
 const TOOLS = [
   { id: 'separate', name: 'Music Splitter', hint: 'Split a song into vocals and backing track.' },
   { id: 'clean', name: 'Voice Clean', hint: 'Remove background noise from a voice recording.' },
   { id: 'lock', name: 'Voice Lock', hint: 'Keep or mute one speaker, using a short sample of their voice.' },
+  { id: 'mp3', name: 'MP4 to MP3', hint: 'Save the sound of a video as an MP3 file.' },
 ];
 const TRACKS = { vocals: 'Vocals', backing: 'Backing track', voice: 'Voice' };
 
@@ -15,8 +17,14 @@ const AudioStudio = ({ hidden, incoming }) => {
   const [quality, setQuality] = useState('base');
   const [mode, setMode] = useState('keep');
   const [file, setFile] = useState(null);
+  const [given, setGiven] = useState(false); // the file did not come from the file field on screen
+  const [video, setVideo] = useState(null);
+  const [kbps, setKbps] = useState('192');
   const [reference, setReference] = useState(null);
-  const { job, error, uploading, busy, start, cancel } = useJob(audioJobs);
+  const audioJob = useJob(audioJobs);
+  const mp3Job = useJob(mp3Jobs);
+  const converting = tool === 'mp3';
+  const { job, error, setError, uploading, busy, start, cancel } = converting ? mp3Job : audioJob;
   const resultsRef = useRef(null);
 
   // A song sent over from Song Maker, ready to be split
@@ -24,6 +32,7 @@ const AudioStudio = ({ hidden, incoming }) => {
     if (!incoming) return;
     setTool('separate');
     setFile(incoming);
+    setGiven(true);
   }, [incoming]);
 
   // Do not leave a track playing in a view that can no longer be seen
@@ -31,9 +40,30 @@ const AudioStudio = ({ hidden, incoming }) => {
     if (hidden) resultsRef.current?.querySelectorAll('audio').forEach((a) => a.pause());
   }, [hidden]);
 
+  const choose = (id) => {
+    if (id === 'mp3') setGiven(true); // the file field goes away, but its file is kept
+    setTool(id);
+  };
+
+  const open = (song, id) => {
+    setFile(song);
+    setGiven(true);
+    setTool(id);
+  };
+
   const run = (event) => {
     event.preventDefault();
     const body = new FormData();
+    if (converting) {
+      if (tooLarge(video)) {
+        setError(tooLarge(video));
+        return;
+      }
+      body.append('file', video);
+      body.append('kbps', kbps);
+      start(body);
+      return;
+    }
     body.append('file', file);
     body.append('tool', tool);
     body.append('quality', tool === 'lock' ? 'base' : quality);
@@ -44,10 +74,11 @@ const AudioStudio = ({ hidden, incoming }) => {
     start(body);
   };
 
-  const ready = file && (tool !== 'lock' || reference);
+  const ready = converting ? video : file && (tool !== 'lock' || reference);
   const percent = Math.round((job?.progress || 0) * 100);
   const stage = uploading ? 'Uploading…'
     : job?.status === 'queued' ? 'Waiting for the job before it…'
+    : converting ? `Converting…${percent ? ` ${percent}%` : ''}`
     : percent === 0 ? 'Loading the model (downloaded on first use)…'
     : `Processing… ${percent}%`;
 
@@ -58,18 +89,22 @@ const AudioStudio = ({ hidden, incoming }) => {
           <legend>Tool</legend>
           {TOOLS.map(({ id, name, hint }) => (
             <label key={id} className={`studio-tool ${tool === id ? 'active' : ''}`}>
-              <input type="radio" name="tool" value={id} checked={tool === id} onChange={() => setTool(id)} />
+              <input type="radio" name="tool" value={id} checked={tool === id} onChange={() => choose(id)} />
               <span><strong>{name}</strong><small>{hint}</small></span>
             </label>
           ))}
         </fieldset>
 
-        <label className="studio-field">
-          Audio file
-          <input type="file" accept=".wav,.flac,.mp3,.ogg" disabled={busy}
-            onChange={(e) => setFile(e.target.files[0] || null)} />
-          <small>{file && file === incoming ? `Using ${file.name}. ` : ''}WAV, FLAC, MP3 or OGG, up to 15 minutes.</small>
-        </label>
+        {converting ? (
+          <Mp3Fields file={video} onFile={setVideo} kbps={kbps} onKbps={setKbps} busy={busy} />
+        ) : (
+          <label className="studio-field">
+            Audio file
+            <input type="file" accept=".wav,.flac,.mp3,.ogg" disabled={busy}
+              onChange={(e) => { setFile(e.target.files[0] || null); setGiven(false); }} />
+            <small>{given && file ? `Using ${file.name}. ` : ''}WAV, FLAC, MP3 or OGG, up to 15 minutes.</small>
+          </label>
+        )}
 
         {tool === 'lock' ? (
           <>
@@ -87,7 +122,7 @@ const AudioStudio = ({ hidden, incoming }) => {
               </select>
             </label>
           </>
-        ) : (
+        ) : !converting && (
           <label className="studio-field">
             Quality
             <select value={quality} disabled={busy} onChange={(e) => setQuality(e.target.value)}>
@@ -98,11 +133,11 @@ const AudioStudio = ({ hidden, incoming }) => {
         )}
 
         <button className="studio-run" type="submit" disabled={!ready || busy}>
-          {busy ? 'Working…' : 'Process audio'}
+          {busy ? 'Working…' : converting ? 'Make MP3' : 'Process audio'}
         </button>
         <p className="studio-license">
-          Runs on your own server with HarmoChrono. Its model weights are licensed for
-          non-commercial use only (CC BY-NC-SA 4.0).
+          {converting ? 'Runs on your own computer with ffmpeg.'
+            : 'Runs on your own server with HarmoChrono. Its model weights are licensed for non-commercial use only (CC BY-NC-SA 4.0).'}
         </p>
       </form>
 
@@ -115,7 +150,8 @@ const AudioStudio = ({ hidden, incoming }) => {
             <button type="button" onClick={cancel}>Cancel</button>
           </div>
         )}
-        {job?.status === 'done' && (
+        {converting && job?.status === 'done' && <Mp3Result job={job} onOpen={open} setError={setError} />}
+        {!converting && job?.status === 'done' && (
           <>
             <h2>{job.name}</h2>
             {job.tracks.map((track) => (
